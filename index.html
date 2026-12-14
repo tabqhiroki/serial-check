@@ -175,7 +175,7 @@ function preprocessImage(file) {
           if (data[(y * w + x) * 4] === 0) {
             streak++;
           } else {
-            if (streak >= 35) {
+            if (streak >= 48) {
               for (let k = y - streak; k < y; k++) {
                 vLineMap[k * w + x] = 1;
               }
@@ -194,7 +194,7 @@ function preprocessImage(file) {
             for (let kx = xStart; kx <= xEnd; kx++) {
               if (vLineMap[y * w + kx] === 1) localBars++;
             }
-            if (localBars >= 10) {
+            if (localBars >= 14) {
               const idx = (y * w + x) * 4;
               data[idx] = data[idx + 1] = data[idx + 2] = 255;
             }
