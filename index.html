@@ -261,19 +261,14 @@ async function processImage(input, num) {
     const rawChunks = text.match(/\d+/g) || [];
     let extracted = [];
 
-    rawChunks.forEach(chunk => {
-      if (chunk.length === 7) {
-        extracted.push(chunk);
-      } else if (chunk.length >= 8 && chunk.length <= 10) {
-        for (let i = 0; i <= chunk.length - 7; i++) {
-          extracted.push(chunk.slice(i, i + 7));
-        }
-      }
-    });
+    // 連続する数字の塊から「ぴったり7桁」のものだけを抽出（8桁以上は無視）
+    const rawChunks = text.match(/\d+/g) || [];
+    const extracted = rawChunks.filter(chunk => chunk.length === 7);
 
     let exactSeven = [...new Set(extracted)];
     if (num === 1) list1 = exactSeven;
     if (num === 2) list2 = exactSeven;
+
 
     if (exactSeven.length > 0) {
       codeEl.value = exactSeven[0];
