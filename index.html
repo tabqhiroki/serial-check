@@ -96,25 +96,58 @@ function preprocessImage(file) {
       const w = canvas.width;
       const h = canvas.height;
 
-      // 1. 赤色除去 ＆ コントラスト強調
-      for (let i = 0; i < data.length; i += 4) {
+      // 1. 赤色除去＆グレースケール配列を作成
+      const grayBuf = new Uint8Array(w * h);
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
         const r = data[i];
         const g = data[i + 1];
         const b = data[i + 2];
 
-        // 赤みが強いピクセル（赤いペン跡・斜線）を白く飛ばす
+        // 赤いペン跡・斜線を白(255)にする
         if (r > g * 1.35 && r > b * 1.35 && r > 80) {
-          data[i] = data[i + 1] = data[i + 2] = 255;
-          continue;
+          grayBuf[p] = 255;
+        } else {
+          grayBuf[p] = Math.round(r * 0.1 + g * 0.5 + b * 0.4);
         }
-
-        // グレースケール化（緑と青を重視）
-        const gray = r * 0.1 + g * 0.5 + b * 0.4;
-        let val = gray < 150 ? 0 : 255;
-        data[i] = data[i + 1] = data[i + 2] = val;
       }
 
-      // 2. 縦の長い罫線・ノイズの除去
+      // 2. 積分画像（Integral Image）を使って周囲の明るさ平均を高速計算
+      const integral = new Uint32Array((w + 1) * (h + 1));
+      for (let y = 0; y < h; y++) {
+        let rowSum = 0;
+        for (let x = 0; x < w; x++) {
+          rowSum += grayBuf[y * w + x];
+          integral[(y + 1) * (w + 1) + (x + 1)] = integral[y * (w + 1) + (x + 1)] + rowSum;
+        }
+      }
+
+      // 3. 適応的二値化（紙の影・照明ムラを除去して文字だけ黒くする）
+      const radius = 18;
+      const diffThreshold = 18;
+
+      for (let y = 0; y < h; y++) {
+        const y1 = Math.max(0, y - radius);
+        const y2 = Math.min(h - 1, y + radius);
+        for (let x = 0; x < w; x++) {
+          const x1 = Math.max(0, x - radius);
+          const x2 = Math.min(w - 1, x + radius);
+
+          const count = (x2 - x1 + 1) * (y2 - y1 + 1);
+          const sum = integral[(y2 + 1) * (w + 1) + (x2 + 1)]
+                    - integral[y1 * (w + 1) + (x2 + 1)]
+                    - integral[(y2 + 1) * (w + 1) + x1]
+                    + integral[y1 * (w + 1) + x1];
+
+          const localMean = sum / count;
+          const currentVal = grayBuf[y * w + x];
+
+          const binVal = (currentVal < localMean - diffThreshold) ? 0 : 255;
+          const idx = (y * w + x) * 4;
+          data[idx] = data[idx + 1] = data[idx + 2] = binVal;
+        }
+      }
+
+      // 4. 縦の長い罫線ノイズの除去
       for (let x = pad; x < pad + drawW; x++) {
         let darkCount = 0;
         for (let y = pad; y < pad + drawH; y++) {
@@ -180,7 +213,7 @@ async function processImage(input, num) {
     if (exactSeven.length > 0) {
       codeEl.value = exactSeven[0];
       statusEl.textContent = `${exactSeven.length}件の7桁を検出`;
-      
+
       exactSeven.forEach(val => {
         const btn = document.createElement('button');
         btn.className = 'cand-btn';
@@ -209,10 +242,8 @@ function autoMatchCheck() {
   const code1El = document.getElementById('code1');
   const code2El = document.getElementById('code2');
 
-  // ハイライト一旦リセット
   document.querySelectorAll('.cand-btn').forEach(b => b.classList.remove('matched'));
 
-  // 1枚目と2枚目のリストに共通する番号を探す
   const common = list1.filter(val => list2.includes(val));
 
   if (common.length > 0) {
@@ -220,7 +251,6 @@ function autoMatchCheck() {
     code1El.value = matchedVal;
     code2El.value = matchedVal;
 
-    // 一致した候補ボタンを緑色に強調
     document.querySelectorAll(`.cand-btn[data-val="${matchedVal}"]`).forEach(b => {
       b.classList.add('matched');
     });
@@ -243,23 +273,20 @@ function manualCheck() {
       resEl.textContent = '❌ 不一致 (NG)';
       resEl.className = 'result-box ng';
     }
-  } else {
-    resEl.textContent = '7桁の数字を2つ揃えてください';
-    resEl.className = 'result-box';
-  }
+コードは注意してご使用ください。
+} else {
+resEl.textContent = '7桁の数字を2つ揃えてください';
+resEl.className = 'result-box';
 }
-
+}
 function resetAll() {
-  detectedLists = { 1: [], 2: [] };
-  [1, 2].forEach(n => {
-    document.getElementById('img' + n).style.display = 'none';
-    document.getElementById('crop' + n).style.display = 'none';
-    document.getElementById('status' + n).textContent = '待機中';
-    document.getElementById('code' + n).value = '';
-    document.getElementById('cand' + n).innerHTML = '';
-  });
-  manualCheck();
+detectedLists = { 1: [], 2: [] };
+[1, 2].forEach(n => {
+document.getElementById('img' + n).style.display = 'none';
+document.getElementById('crop' + n).style.display = 'none';
+document.getElementById('status' + n).textContent = '待機中';
+document.getElementById('code' + n).value = '';
+document.getElementById('cand' + n).innerHTML = '';
+});
+manualCheck();
 }
-</script>
-</body>
-</html>
