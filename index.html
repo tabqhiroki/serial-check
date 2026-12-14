@@ -83,8 +83,8 @@ function preprocessImage(file, num) {
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
 
-      const maxDim = 2200;
-      const scale = Math.min(3.0, maxDim / Math.max(img.width, img.height));
+            const maxDim = 2600;
+      const scale = Math.min(3.5, maxDim / Math.max(img.width, img.height));
       const drawW = Math.round(img.width * scale);
       const drawH = Math.round(img.height * scale);
 
@@ -178,7 +178,7 @@ function preprocessImage(file, num) {
           if (data[(y * w + x) * 4] === 0) {
             streak++;
           } else {
-            if (streak >= 45) {
+            if (streak >= 25) {
               for (let k = y - streak; k < y; k++) {
                 const idx = (k * w + x) * 4;
                 data[idx] = data[idx + 1] = data[idx + 2] = 255;
