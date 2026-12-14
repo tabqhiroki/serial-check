@@ -233,16 +233,10 @@ async function processImage(input, num) {
       gzip: false
     });
 
-    if (num === 2) {
-      await worker.setParameters({
-        tessedit_char_whitelist: '0123456789',
-        tessedit_pageseg_mode: '11',
-      });
-    } else {
-      await worker.setParameters({
-        tessedit_pageseg_mode: '6',
-      });
-    }
+        await worker.setParameters({
+      tessedit_pageseg_mode: '11',
+    });
+
 
     const { data: { text } } = await worker.recognize(processedDataUrl);
     await worker.terminate();
