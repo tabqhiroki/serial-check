@@ -224,18 +224,25 @@ async function processImage(input, num) {
     const rawChunks = text.match(/\d+/g) || [];
     let extracted = [];
 
+        // 連続する数字の塊をすべて取得
+    const rawChunks = text.match(/\d+/g) || [];
+    let extracted = [];
+
     rawChunks.forEach(chunk => {
       if (chunk.length === 7) {
         extracted.push(chunk);
-      } else if (chunk.length === 8 || chunk.length === 9) {
-        // 先頭に赤ペン跡が数字(1や4など)としてくっついた場合、末尾の7桁を救済
-        extracted.push(chunk.slice(-7));
+      } else if (chunk.length >= 8 && chunk.length <= 10) {
+        // 前後に赤ペン跡や右隣の数量(1など)がくっついた場合、中の7桁をすべて切り出す
+        for (let i = 0; i <= chunk.length - 7; i++) {
+          extracted.push(chunk.slice(i, i + 7));
+        }
       }
     });
 
     let exactSeven = [...new Set(extracted)];
     if (num === 1) list1 = exactSeven;
     if (num === 2) list2 = exactSeven;
+
 
 
     if (exactSeven.length > 0) {
