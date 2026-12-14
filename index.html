@@ -171,7 +171,8 @@ function preprocessImage(file, num) {
         }
       }
 
-      // バーコードの縦線（連続して縦に45px以上黒い線）を消去して数字の誤認識を防ぐ
+           // バーコードの縦線だけを検出して消去（数字の縦棒は残す）
+      const vLineMap = new Uint8Array(w * h);
       for (let x = pad; x < pad + drawW; x++) {
         let streak = 0;
         for (let y = pad; y < pad + drawH; y++) {
@@ -180,14 +181,30 @@ function preprocessImage(file, num) {
           } else {
             if (streak >= 25) {
               for (let k = y - streak; k < y; k++) {
-                const idx = (k * w + x) * 4;
-                data[idx] = data[idx + 1] = data[idx + 2] = 255;
+                vLineMap[k * w + x] = 1;
               }
             }
             streak = 0;
           }
         }
       }
+
+      // 同じ高さ(y)に縦線が密集している行（バーコード帯）のみ白く消す
+      for (let y = pad; y < pad + drawH; y++) {
+        let vCount = 0;
+        for (let x = pad; x < pad + drawW; x++) {
+          if (vLineMap[y * w + x] === 1) vCount++;
+        }
+        if (vCount >= 35) {
+          for (let x = pad; x < pad + drawW; x++) {
+            if (vLineMap[y * w + x] === 1) {
+              const idx = (y * w + x) * 4;
+              data[idx] = data[idx + 1] = data[idx + 2] = 255;
+            }
+          }
+        }
+      }
+
 
 
       ctx.putImageData(imageData, 0, 0);
