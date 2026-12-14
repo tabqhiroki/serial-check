@@ -68,7 +68,6 @@
 <button class="reset-btn" onclick="resetAll()">リセット</button>
 
 <script>
-// 1枚目・2枚目でそれぞれ検出された7桁リストを保持
 let detectedLists = { 1: [], 2: [] };
 
 function preprocessImage(file) {
@@ -96,14 +95,12 @@ function preprocessImage(file) {
       const w = canvas.width;
       const h = canvas.height;
 
-      // 1. 赤色除去＆グレースケール配列を作成
       const grayBuf = new Uint8Array(w * h);
       for (let i = 0, p = 0; i < data.length; i += 4, p++) {
         const r = data[i];
         const g = data[i + 1];
         const b = data[i + 2];
 
-        // 赤いペン跡・斜線を白(255)にする
         if (r > g * 1.35 && r > b * 1.35 && r > 80) {
           grayBuf[p] = 255;
         } else {
@@ -111,7 +108,6 @@ function preprocessImage(file) {
         }
       }
 
-      // 2. 積分画像（Integral Image）を使って周囲の明るさ平均を高速計算
       const integral = new Uint32Array((w + 1) * (h + 1));
       for (let y = 0; y < h; y++) {
         let rowSum = 0;
@@ -121,7 +117,6 @@ function preprocessImage(file) {
         }
       }
 
-      // 3. 適応的二値化（紙の影・照明ムラを除去して文字だけ黒くする）
       const radius = 18;
       const diffThreshold = 18;
 
@@ -147,7 +142,6 @@ function preprocessImage(file) {
         }
       }
 
-      // 4. 縦の長い罫線ノイズの除去
       for (let x = pad; x < pad + drawW; x++) {
         let darkCount = 0;
         for (let y = pad; y < pad + drawH; y++) {
@@ -235,7 +229,6 @@ async function processImage(input, num) {
   autoMatchCheck();
 }
 
-// 複数候補同士の自動照合
 function autoMatchCheck() {
   const list1 = detectedLists[1];
   const list2 = detectedLists[2];
@@ -259,7 +252,6 @@ function autoMatchCheck() {
   manualCheck();
 }
 
-// 入力欄の2つの数字を照合して結果表示
 function manualCheck() {
   const c1 = document.getElementById('code1').value;
   const c2 = document.getElementById('code2').value;
@@ -273,20 +265,13 @@ function manualCheck() {
       resEl.textContent = '❌ 不一致 (NG)';
       resEl.className = 'result-box ng';
     }
-コードは注意してご使用ください。
-} else {
-resEl.textContent = '7桁の数字を2つ揃えてください';
-resEl.className = 'result-box';
+  } else {
+    resEl.textContent = '7桁の数字を2つ揃えてください';
+    resEl.className = 'result-box';
+  }
 }
-}
+
 function resetAll() {
-detectedLists = { 1: [], 2: [] };
-[1, 2].forEach(n => {
-document.getElementById('img' + n).style.display = 'none';
-document.getElementById('crop' + n).style.display = 'none';
-document.getElementById('status' + n).textContent = '待機中';
-document.getElementById('code' + n).value = '';
-document.getElementById('cand' + n).innerHTML = '';
-});
-manualCheck();
-}
+  detectedLists = { 1: [], 2: [] };
+  const nums =;
+  nums.forEach(n => {
