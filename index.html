@@ -296,9 +296,17 @@ async function processImage(input, num) {
     const { data: { text } } = await worker.recognize(processedDataUrl);
     await worker.terminate();
 
-       const rawChunks = text.match(/\d+/g) || [];
-    const extracted = rawChunks.filter(chunk => chunk.length === 7);
+    const rawChunks = text.match(/\d+/g) || [];
+    let extracted = [];
 
+    rawChunks.forEach(chunk => {
+      if (chunk.length === 7) {
+        extracted.push(chunk);
+      } else if (num === 1 && (chunk.length === 8 || chunk.length === 9)) {
+        // 1枚目（伝票）のみ、先頭に赤ペン跡がくっついた8〜9桁から末尾7桁を救済
+        extracted.push(chunk.slice(-7));
+      }
+    });
 
     let exactSeven = [...new Set(extracted)];
     if (num === 1) list1 = exactSeven;
