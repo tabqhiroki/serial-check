@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>7桁数字 照合アプリ</title>
+<title>シリアル照合アプリ</title>
 <link rel="manifest" href="./manifest.json">
 <script src="./tesseract.min.js"></script>
 <script>
@@ -37,11 +37,11 @@
 </head>
 <body>
 
-<h1>7桁数字 照合チェック</h1>
+<h1>シリアル照合</h1>
 <div class="guide">💡 1枚目でリストを撮影後、2枚目を連続で撮影して照合できます</div>
 
 <div class="card">
-  <label class="btn">📷 1枚目（リスト）を撮影 / 選択
+  <label class="btn">📷 1枚目（リスト）を撮影
     <input type="file" id="file1" accept="image/*" capture="environment" onchange="processImage(this, 1)">
   </label>
   <div class="preview-wrap">
@@ -54,7 +54,7 @@
 </div>
 
 <div class="card">
-  <label class="btn">📷 2枚目（ラベル）を撮影 / 選択
+  <label class="btn">📷 2枚目（ラベル）を撮影
     <input type="file" id="file2" accept="image/*" capture="environment" onchange="processImage(this, 2)">
   </label>
   <div class="preview-wrap">
