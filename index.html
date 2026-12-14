@@ -103,10 +103,7 @@ function preprocessImage(file, num) {
 
       const grayBuf = new Uint8Array(w * h);
       for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-        const r = data[i];
-        const g = data[i + 1];
-        const b = data[i + 2];
-        grayBuf[p] = Math.round(r * 0.45 + g * 0.45 + b * 0.1);
+        grayBuf[p] = Math.round(data[i] * 0.45 + data[i + 1] * 0.45 + data[i + 2] * 0.1);
       }
 
       const integral = new Uint32Array((w + 1) * (h + 1));
@@ -117,8 +114,10 @@ function preprocessImage(file, num) {
           integral[(y + 1) * (w + 1) + (x + 1)] = integral[y * (w + 1) + (x + 1)] + rowSum;
         }
       }
-      const radius = (num === 2) ? 55 : 20;
-      const diffThreshold = (num === 2) ? 35 : 28;
+
+      // 1. Larger radius prevents hollowing out thick font; lower threshold handles glare
+      const radius = (num === 2) ? 130 : 25;
+      const diffThreshold = (num === 2) ? 18 : 25;
 
       for (let y = 0; y < h; y++) {
         const y1 = Math.max(0, y - radius);
@@ -142,12 +141,13 @@ function preprocessImage(file, num) {
         }
       }
 
+      // 2. Only remove full-spanning table/box lines (raised from 0.50/0.45 to 0.75)
       for (let x = pad; x < pad + drawW; x++) {
         let darkCount = 0;
         for (let y = pad; y < pad + drawH; y++) {
           if (data[(y * w + x) * 4] < 100) darkCount++;
         }
-        if (darkCount > drawH * 0.50) {
+        if (darkCount > drawH * 0.75) {
           for (let y = pad; y < pad + drawH; y++) {
             const idx = (y * w + x) * 4;
             data[idx] = data[idx + 1] = data[idx + 2] = 255;
@@ -160,14 +160,15 @@ function preprocessImage(file, num) {
         for (let x = pad; x < pad + drawW; x++) {
           if (data[(y * w + x) * 4] < 100) darkCount++;
         }
-        if (darkCount > drawW * 0.45) {
+        if (darkCount > drawW * 0.75) {
           for (let x = pad; x < pad + drawW; x++) {
             const idx = (y * w + x) * 4;
             data[idx] = data[idx + 1] = data[idx + 2] = 255;
           }
         }
       }
-      // ① 2枚目（ラベル）のときだけバーコードを消去（1枚目の伝票数字は一切削らない）
+
+      // 3. Single barcode eraser tuned to spare thick digits
       if (num === 2) {
         const vLineMap = new Uint8Array(w * h);
         for (let x = pad; x < pad + drawW; x++) {
@@ -176,7 +177,7 @@ function preprocessImage(file, num) {
             if (data[(y * w + x) * 4] === 0) {
               streak++;
             } else {
-              if (streak >= 45) {
+              if (streak >= 70) {
                 for (let k = y - streak; k < y; k++) {
                   vLineMap[k * w + x] = 1;
                 }
@@ -195,42 +196,8 @@ function preprocessImage(file, num) {
               for (let kx = xStart; kx <= xEnd; kx++) {
                 if (vLineMap[y * w + kx] === 1) localBars++;
               }
-              if (localBars >= 14) {
-                const idx = (y * w + x) * 4;
-                data[idx] = data[idx + 1] = data[idx + 2] = 255;
-              }
-            }
-          }
-        }
-      }
-      if (num === 2) {
-        const vLineMap = new Uint8Array(w * h);
-        for (let x = pad; x < pad + drawW; x++) {
-          let streak = 0;
-          for (let y = pad; y < pad + drawH; y++) {
-            if (data[(y * w + x) * 4] === 0) {
-              streak++;
-            } else {
-              if (streak >= 45) {
-                for (let k = y - streak; k < y; k++) {
-                  vLineMap[k * w + x] = 1;
-                }
-              }
-              streak = 0;
-            }
-          }
-        }
-
-        for (let y = pad; y < pad + drawH; y++) {
-          for (let x = pad; x < pad + drawW; x++) {
-            if (vLineMap[y * w + x] === 1) {
-              let localBars = 0;
-              const xStart = Math.max(pad, x - 30);
-              const xEnd = Math.min(pad + drawW - 1, x + 30);
-              for (let kx = xStart; kx <= xEnd; kx++) {
-                if (vLineMap[y * w + kx] === 1) localBars++;
-              }
-              if (localBars >= 14) {
+              // Require denser bar clustering so digits aren't erased
+              if (localBars >= 24) {
                 const idx = (y * w + x) * 4;
                 data[idx] = data[idx + 1] = data[idx + 2] = 255;
               }
@@ -245,6 +212,7 @@ function preprocessImage(file, num) {
     img.src = URL.createObjectURL(file);
   });
 }
+
 
 async function processImage(input, num) {
   const file = input.files[0];
