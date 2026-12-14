@@ -96,19 +96,21 @@ function preprocessImage(file) {
       const w = canvas.width;
       const h = canvas.height;
 
-      const grayBuf = new Uint8Array(w * h);
+            const grayBuf = new Uint8Array(w * h);
       for (let i = 0, p = 0; i < data.length; i += 4, p++) {
         const r = data[i];
         const g = data[i + 1];
         const b = data[i + 2];
 
-        // 赤色ペンのフチや薄い赤まで広く白(255)に飛ばす
-        if (r > g * 1.18 && r > b * 1.18 && r > 60) {
+        // 緑の紙の上の茶色・赤色ペン跡を広く白(255)に飛ばす
+        if (r > g * 1.05 && r > 60) {
           grayBuf[p] = 255;
         } else {
-          grayBuf[p] = Math.round(r * 0.05 + g * 0.55 + b * 0.4);
+          // 緑チャンネル(g)をメインにして、緑背景を明るく・黒文字を暗く分離する
+          grayBuf[p] = Math.round(g * 0.75 + b * 0.25);
         }
       }
+
 
 
       const integral = new Uint32Array((w + 1) * (h + 1));
@@ -119,8 +121,8 @@ function preprocessImage(file) {
           integral[(y + 1) * (w + 1) + (x + 1)] = integral[y * (w + 1) + (x + 1)] + rowSum;
         }
       }
-      const radius = 18;
-      const diffThreshold = 18;
+      const radius = 20;
+      const diffThreshold = 26;
 
       for (let y = 0; y < h; y++) {
         const y1 = Math.max(0, y - radius);
