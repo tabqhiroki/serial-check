@@ -76,15 +76,15 @@ let list1 = [];
 let list2 = [];
 let checkedSet = new Set();
 
-function preprocessImage(file) {
+function preprocessImage(file, num) {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
 
-      const maxDim = 2600;
-      const scale = Math.min(3.5, maxDim / Math.max(img.width, img.height));
+      const maxDim = 2200;
+      const scale = Math.min(3.0, maxDim / Math.max(img.width, img.height));
       const drawW = Math.round(img.width * scale);
       const drawH = Math.round(img.height * scale);
 
@@ -106,12 +106,7 @@ function preprocessImage(file) {
         const r = data[i];
         const g = data[i + 1];
         const b = data[i + 2];
-
-        if (r - g > 18 && g > 45) {
-          grayBuf[p] = 255;
-        } else {
-          grayBuf[p] = Math.round(r * 0.45 + g * 0.45 + b * 0.1);
-        }
+        grayBuf[p] = Math.round(r * 0.45 + g * 0.45 + b * 0.1);
       }
 
       const integral = new Uint32Array((w + 1) * (h + 1));
@@ -122,8 +117,8 @@ function preprocessImage(file) {
           integral[(y + 1) * (w + 1) + (x + 1)] = integral[y * (w + 1) + (x + 1)] + rowSum;
         }
       }
-      const radius = 32;
-      const diffThreshold = 17;
+      const radius = (num === 2) ? 55 : 20;
+      const diffThreshold = (num === 2) ? 35 : 28;
 
       for (let y = 0; y < h; y++) {
         const y1 = Math.max(0, y - radius);
@@ -173,40 +168,6 @@ function preprocessImage(file) {
         }
       }
 
-      const vLineMap = new Uint8Array(w * h);
-      for (let x = pad; x < pad + drawW; x++) {
-        let streak = 0;
-        for (let y = pad; y < pad + drawH; y++) {
-          if (data[(y * w + x) * 4] === 0) {
-            streak++;
-          } else {
-            if (streak >= 55) {
-              for (let k = y - streak; k < y; k++) {
-                vLineMap[k * w + x] = 1;
-              }
-            }
-            streak = 0;
-          }
-        }
-      }
-
-      for (let y = pad; y < pad + drawH; y++) {
-        for (let x = pad; x < pad + drawW; x++) {
-          if (vLineMap[y * w + x] === 1) {
-            let localBars = 0;
-            const xStart = Math.max(pad, x - 30);
-            const xEnd = Math.min(pad + drawW - 1, x + 30);
-            for (let kx = xStart; kx <= xEnd; kx++) {
-              if (vLineMap[y * w + kx] === 1) localBars++;
-            }
-            if (localBars >= 22) {
-              const idx = (y * w + x) * 4;
-              data[idx] = data[idx + 1] = data[idx + 2] = 255;
-            }
-          }
-        }
-      }
-
       ctx.putImageData(imageData, 0, 0);
       resolve(canvas.toDataURL('image/png'));
     };
@@ -239,7 +200,7 @@ async function processImage(input, num) {
   autoMatchCheck();
 
   try {
-    const processedDataUrl = await preprocessImage(file);
+    const processedDataUrl = await preprocessImage(file, num);
     cropEl.src = processedDataUrl;
     cropEl.style.display = 'block';
 
@@ -250,15 +211,30 @@ async function processImage(input, num) {
       gzip: false
     });
 
-    await worker.setParameters({
-      tessedit_pageseg_mode: '6',
-    });
+    if (num === 2) {
+      await worker.setParameters({
+        tessedit_char_whitelist: '0123456789',
+        tessedit_pageseg_mode: '11',
+      });
+    } else {
+      await worker.setParameters({
+        tessedit_pageseg_mode: '6',
+      });
+    }
 
     const { data: { text } } = await worker.recognize(processedDataUrl);
     await worker.terminate();
 
     const rawChunks = text.match(/\d+/g) || [];
-    const extracted = rawChunks.filter(chunk => chunk.length === 7);
+    let extracted = [];
+
+    rawChunks.forEach(chunk => {
+      if (chunk.length === 7) {
+        extracted.push(chunk);
+      } else if (chunk.length === 8 || chunk.length === 9) {
+        extracted.push(chunk.slice(-7));
+      }
+    });
 
     let exactSeven = [...new Set(extracted)];
     if (num === 1) list1 = exactSeven;
