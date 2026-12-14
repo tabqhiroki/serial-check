@@ -109,14 +109,20 @@ function preprocessImage(file) {
         grayBuf[p] = Math.round(r * 0.45 + g * 0.45 + b * 0.1);
       }
 
-      const integral = new Uint32Array((w + 1) * (h + 1));
-      for (let y = 0; y < h; y++) {
-        let rowSum = 0;
-        for (let x = 0; x < w; x++) {
-          rowSum += grayBuf[y * w + x];
-          integral[(y + 1) * (w + 1) + (x + 1)] = integral[y * (w + 1) + (x + 1)] + rowSum;
+           const grayBuf = new Uint8Array(w * h);
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+
+        // 赤ペンの色（RがGより18以上高い）だけを白(255)に飛ばし、濃い黒インク(g <= 45)は残す
+        if (r - g > 18 && g > 45) {
+          grayBuf[p] = 255;
+        } else {
+          grayBuf[p] = Math.round(r * 0.45 + g * 0.45 + b * 0.1);
         }
       }
+
       const radius = 32;
       const diffThreshold = 17;
 
