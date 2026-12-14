@@ -117,8 +117,9 @@ function preprocessImage(file, num) {
           integral[(y + 1) * (w + 1) + (x + 1)] = integral[y * (w + 1) + (x + 1)] + rowSum;
         }
       }
-      const radius = (num === 2) ? 55 : 20;
-      const diffThreshold = (num === 2) ? 35 : 28;
+      // 1枚目・2枚目共通で小さな文字〜大きなラベルまで対応するバランス値
+      const radius = 32;
+      const diffThreshold = 30;
 
       for (let y = 0; y < h; y++) {
         const y1 = Math.max(0, y - radius);
@@ -142,6 +143,7 @@ function preprocessImage(file, num) {
         }
       }
 
+      // 縦の長い罫線ノイズの除去
       for (let x = pad; x < pad + drawW; x++) {
         let darkCount = 0;
         for (let y = pad; y < pad + drawH; y++) {
@@ -155,6 +157,7 @@ function preprocessImage(file, num) {
         }
       }
 
+      // 横の長い罫線ノイズの除去
       for (let y = pad; y < pad + drawH; y++) {
         let darkCount = 0;
         for (let x = pad; x < pad + drawW; x++) {
@@ -167,6 +170,25 @@ function preprocessImage(file, num) {
           }
         }
       }
+
+      // バーコードの縦線（連続して縦に45px以上黒い線）を消去して数字の誤認識を防ぐ
+      for (let x = pad; x < pad + drawW; x++) {
+        let streak = 0;
+        for (let y = pad; y < pad + drawH; y++) {
+          if (data[(y * w + x) * 4] === 0) {
+            streak++;
+          } else {
+            if (streak >= 45) {
+              for (let k = y - streak; k < y; k++) {
+                const idx = (k * w + x) * 4;
+                data[idx] = data[idx + 1] = data[idx + 2] = 255;
+              }
+            }
+            streak = 0;
+          }
+        }
+      }
+
 
       ctx.putImageData(imageData, 0, 0);
       resolve(canvas.toDataURL('image/png'));
