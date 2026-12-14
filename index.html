@@ -25,6 +25,7 @@
   .num-input { width: 100%; font-size: 1.8rem; font-weight: bold; text-align: center; letter-spacing: 0.2em; padding: 10px; margin-top: 10px; border: 2px solid #ccc; border-radius: 8px; box-sizing: border-box; }
   .candidates { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
   .cand-btn { background: #e2e8f0; border: 1px solid #94a3b8; border-radius: 6px; padding: 6px 12px; font-size: 1.1rem; font-weight: bold; cursor: pointer; }
+  .cand-btn.matched { background: #22c55e; color: #fff; border-color: #16a34a; }
   .status { font-size: 0.85rem; color: #666; text-align: center; margin-top: 6px; min-height: 1.2em; }
   .result-box { text-align: center; padding: 20px; border-radius: 12px; font-size: 1.5rem; font-weight: bold; margin-top: 16px; background: #e2e8f0; color: #475569; }
   .ok { background: #dcfce7; color: #166534; border: 2px solid #22c55e; }
@@ -35,7 +36,7 @@
 <body>
 
 <h1>7桁数字 照合チェック</h1>
-<div class="guide">💡 7桁の数字全体が枠内に収まるように撮影してください</div>
+<div class="guide">💡 リスト全体または7桁の数字を撮影してください（複数自動照合対応）</div>
 
 <div class="card">
   <label class="btn">📷 1枚目を撮影 / 選択
@@ -46,7 +47,7 @@
     <img id="crop1" class="preview" title="読み取り範囲">
   </div>
   <div id="status1" class="status">待機中</div>
-  <input type="tel" id="code1" class="num-input" maxlength="7" placeholder="-------" oninput="checkMatch()">
+  <input type="tel" id="code1" class="num-input" maxlength="7" placeholder="-------" oninput="manualCheck()">
   <div id="cand1" class="candidates"></div>
 </div>
 
@@ -59,7 +60,7 @@
     <img id="crop2" class="preview" title="読み取り範囲">
   </div>
   <div id="status2" class="status">待機中</div>
-  <input type="tel" id="code2" class="num-input" maxlength="7" placeholder="-------" oninput="checkMatch()">
+  <input type="tel" id="code2" class="num-input" maxlength="7" placeholder="-------" oninput="manualCheck()">
   <div id="cand2" class="candidates"></div>
 </div>
 
@@ -67,6 +68,9 @@
 <button class="reset-btn" onclick="resetAll()">リセット</button>
 
 <script>
+// 1枚目・2枚目でそれぞれ検出された7桁リストを保持
+let detectedLists = { 1: [], 2: [] };
+
 function preprocessImage(file) {
   return new Promise((resolve) => {
     const img = new Image();
@@ -74,8 +78,8 @@ function preprocessImage(file) {
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
 
-      const maxDim = 1200;
-      const scale = Math.min(1.5, maxDim / Math.max(img.width, img.height));
+      const maxDim = 1400;
+      const scale = Math.min(2.0, maxDim / Math.max(img.width, img.height));
       const drawW = Math.round(img.width * scale);
       const drawH = Math.round(img.height * scale);
 
@@ -92,20 +96,32 @@ function preprocessImage(file) {
       const w = canvas.width;
       const h = canvas.height;
 
+      // 1. 赤色除去 ＆ コントラスト強調
       for (let i = 0; i < data.length; i += 4) {
-        const gray = data[i] * 0.4 + data[i + 1] * 0.4 + data[i + 2] * 0.2;
-        let val = (gray - 128) * 1.6 + 128;
-        val = Math.max(0, Math.min(255, val));
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+
+        // 赤みが強いピクセル（赤いペン跡・斜線）を白く飛ばす
+        if (r > g * 1.35 && r > b * 1.35 && r > 80) {
+          data[i] = data[i + 1] = data[i + 2] = 255;
+          continue;
+        }
+
+        // グレースケール化（緑と青を重視）
+        const gray = r * 0.1 + g * 0.5 + b * 0.4;
+        let val = gray < 150 ? 0 : 255;
         data[i] = data[i + 1] = data[i + 2] = val;
       }
 
+      // 2. 縦の長い罫線・ノイズの除去
       for (let x = pad; x < pad + drawW; x++) {
         let darkCount = 0;
         for (let y = pad; y < pad + drawH; y++) {
           const idx = (y * w + x) * 4;
           if (data[idx] < 100) darkCount++;
         }
-        if (darkCount > drawH * 0.60) {
+        if (darkCount > drawH * 0.55) {
           for (let y = pad; y < pad + drawH; y++) {
             const idx = (y * w + x) * 4;
             data[idx] = data[idx + 1] = data[idx + 2] = 255;
@@ -135,7 +151,8 @@ async function processImage(input, num) {
   statusEl.textContent = '読み取り中...';
   codeEl.value = '';
   candEl.innerHTML = '';
-  checkMatch();
+  detectedLists[num] = [];
+  autoMatchCheck();
 
   try {
     const processedDataUrl = await preprocessImage(file);
@@ -150,49 +167,77 @@ async function processImage(input, num) {
     });
 
     await worker.setParameters({
-      tessedit_char_whitelist: '0123456789',
       tessedit_pageseg_mode: '6',
     });
 
     const { data: { text } } = await worker.recognize(processedDataUrl);
     await worker.terminate();
 
-    const allNumbers = text.match(/\d+/g) || [];
-    let exactSeven = [...new Set(allNumbers.filter(s => s.length === 7))];
+    const matches = text.match(/\b\d{7}\b/g) || text.match(/\d{7}/g) || [];
+    let exactSeven = [...new Set(matches)];
+    detectedLists[num] = exactSeven;
 
     if (exactSeven.length > 0) {
       codeEl.value = exactSeven[0];
-      statusEl.textContent = '7桁抽出完了（タップで手修正可）';
-      if (exactSeven.length > 1) {
-        statusEl.textContent = `${exactSeven.length}件の7桁を検出（ボタンで切替可）`;
-        exactSeven.forEach(val => {
-          const btn = document.createElement('button');
-          btn.className = 'cand-btn';
-          btn.textContent = val;
-          btn.onclick = () => {
-            codeEl.value = val;
-            checkMatch();
-          };
-          candEl.appendChild(btn);
-        });
-      }
+      statusEl.textContent = `${exactSeven.length}件の7桁を検出`;
+      
+      exactSeven.forEach(val => {
+        const btn = document.createElement('button');
+        btn.className = 'cand-btn';
+        btn.textContent = val;
+        btn.dataset.val = val;
+        btn.onclick = () => {
+          codeEl.value = val;
+          manualCheck();
+        };
+        candEl.appendChild(btn);
+      });
     } else {
-      statusEl.textContent = '7桁が見つかりません（手入力してください）';
+      const rawDigits = (text.match(/\d+/g) || []).join(', ');
+      statusEl.textContent = `7桁なし (検出: ${rawDigits || 'なし'})`;
     }
   } catch (e) {
     statusEl.textContent = 'エラー詳細: ' + (e.message || e);
   }
-  checkMatch();
+  autoMatchCheck();
 }
 
-function checkMatch() {
+// 複数候補同士の自動照合
+function autoMatchCheck() {
+  const list1 = detectedLists[1];
+  const list2 = detectedLists[2];
+  const code1El = document.getElementById('code1');
+  const code2El = document.getElementById('code2');
+
+  // ハイライト一旦リセット
+  document.querySelectorAll('.cand-btn').forEach(b => b.classList.remove('matched'));
+
+  // 1枚目と2枚目のリストに共通する番号を探す
+  const common = list1.filter(val => list2.includes(val));
+
+  if (common.length > 0) {
+    const matchedVal = common[0];
+    code1El.value = matchedVal;
+    code2El.value = matchedVal;
+
+    // 一致した候補ボタンを緑色に強調
+    document.querySelectorAll(`.cand-btn[data-val="${matchedVal}"]`).forEach(b => {
+      b.classList.add('matched');
+    });
+  }
+
+  manualCheck();
+}
+
+// 入力欄の2つの数字を照合して結果表示
+function manualCheck() {
   const c1 = document.getElementById('code1').value;
   const c2 = document.getElementById('code2').value;
   const resEl = document.getElementById('result');
 
   if (c1.length === 7 && c2.length === 7) {
     if (c1 === c2) {
-      resEl.textContent = '⭕ 一致 (OK)';
+      resEl.textContent = `⭕ 一致 (OK) : ${c1}`;
       resEl.className = 'result-box ok';
     } else {
       resEl.textContent = '❌ 不一致 (NG)';
@@ -205,6 +250,7 @@ function checkMatch() {
 }
 
 function resetAll() {
+  detectedLists = { 1: [], 2: [] };
   [1, 2].forEach(n => {
     document.getElementById('img' + n).style.display = 'none';
     document.getElementById('crop' + n).style.display = 'none';
@@ -212,7 +258,7 @@ function resetAll() {
     document.getElementById('code' + n).value = '';
     document.getElementById('cand' + n).innerHTML = '';
   });
-  checkMatch();
+  manualCheck();
 }
 </script>
 </body>
