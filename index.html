@@ -96,19 +96,15 @@ function preprocessImage(file) {
       const w = canvas.width;
       const h = canvas.height;
 
-      const grayBuf = new Uint8Array(w * h);
+            const grayBuf = new Uint8Array(w * h);
       for (let i = 0, p = 0; i < data.length; i += 4, p++) {
         const r = data[i];
         const g = data[i + 1];
         const b = data[i + 2];
 
-        // 赤ペンのフチ（赤みが少しでも緑・青より強い部分）を完全に白(255)にする
-        if (r > g && r > b + 5) {
-          grayBuf[p] = 255;
-        } else {
-          // 緑チャンネル重視で黒インクだけを暗く抽出
-          grayBuf[p] = Math.round(g * 0.75 + b * 0.25);
-        }
+        // 赤色を白く飛ばさず、緑・青チャンネルの暗さだけで黒インクを抽出する
+        // （赤ペンは緑・青成分が低いため暗く出やすいので、gとbを強くして背景に溶け込ませる）
+        grayBuf[p] = Math.round(r * 0.45 + g * 0.45 + b * 0.1);
       }
 
       const integral = new Uint32Array((w + 1) * (h + 1));
@@ -120,9 +116,10 @@ function preprocessImage(file) {
         }
       }
 
-      // 文字が途切れないバランス値(21)に設定
+      // 濃い黒インクの印字だけを拾い、薄い赤ペン跡を弾く(28)
       const radius = 20;
-      const diffThreshold = 21;
+      const diffThreshold = 28;
+
 
       for (let y = 0; y < h; y++) {
         const y1 = Math.max(0, y - radius);
