@@ -40,7 +40,7 @@
 
 <div class="card">
   <label class="btn">📷 1枚目を撮影 / 選択
-    <input type="file" accept="image/*" capture="environment" onchange="processImage(this, 1)">
+    <input type="file" id="file1" accept="image/*" capture="environment" onchange="processImage(this, 1)">
   </label>
   <div class="preview-wrap">
     <img id="img1" class="preview" title="元画像">
@@ -53,7 +53,7 @@
 
 <div class="card">
   <label class="btn">📷 2枚目を撮影 / 選択
-    <input type="file" accept="image/*" capture="environment" onchange="processImage(this, 2)">
+    <input type="file" id="file2" accept="image/*" capture="environment" onchange="processImage(this, 2)">
   </label>
   <div class="preview-wrap">
     <img id="img2" class="preview" title="元画像">
@@ -68,7 +68,8 @@
 <button class="reset-btn" onclick="resetAll()">リセット</button>
 
 <script>
-let detectedLists = { 1: [], 2: [] };
+let list1 = [];
+let list2 = [];
 
 function preprocessImage(file) {
   return new Promise((resolve) => {
@@ -116,7 +117,6 @@ function preprocessImage(file) {
           integral[(y + 1) * (w + 1) + (x + 1)] = integral[y * (w + 1) + (x + 1)] + rowSum;
         }
       }
-
       const radius = 18;
       const diffThreshold = 18;
 
@@ -178,7 +178,8 @@ async function processImage(input, num) {
   statusEl.textContent = '読み取り中...';
   codeEl.value = '';
   candEl.innerHTML = '';
-  detectedLists[num] = [];
+  if (num === 1) list1 = [];
+  if (num === 2) list2 = [];
   autoMatchCheck();
 
   try {
@@ -202,11 +203,12 @@ async function processImage(input, num) {
 
     const matches = text.match(/\b\d{7}\b/g) || text.match(/\d{7}/g) || [];
     let exactSeven = [...new Set(matches)];
-    detectedLists[num] = exactSeven;
+    if (num === 1) list1 = exactSeven;
+    if (num === 2) list2 = exactSeven;
 
     if (exactSeven.length > 0) {
       codeEl.value = exactSeven[0];
-      statusEl.textContent = `${exactSeven.length}件の7桁を検出`;
+      statusEl.textContent = exactSeven.length + '件の7桁を検出';
 
       exactSeven.forEach(val => {
         const btn = document.createElement('button');
@@ -221,7 +223,7 @@ async function processImage(input, num) {
       });
     } else {
       const rawDigits = (text.match(/\d+/g) || []).join(', ');
-      statusEl.textContent = `7桁なし (検出: ${rawDigits || 'なし'})`;
+      statusEl.textContent = '7桁なし (検出: ' + (rawDigits || 'なし') + ')';
     }
   } catch (e) {
     statusEl.textContent = 'エラー詳細: ' + (e.message || e);
@@ -230,8 +232,6 @@ async function processImage(input, num) {
 }
 
 function autoMatchCheck() {
-  const list1 = detectedLists[1];
-  const list2 = detectedLists[2];
   const code1El = document.getElementById('code1');
   const code2El = document.getElementById('code2');
 
@@ -244,7 +244,7 @@ function autoMatchCheck() {
     code1El.value = matchedVal;
     code2El.value = matchedVal;
 
-    document.querySelectorAll(`.cand-btn[data-val="${matchedVal}"]`).forEach(b => {
+    document.querySelectorAll('.cand-btn[data-val="' + matchedVal + '"]').forEach(b => {
       b.classList.add('matched');
     });
   }
@@ -259,7 +259,7 @@ function manualCheck() {
 
   if (c1.length === 7 && c2.length === 7) {
     if (c1 === c2) {
-      resEl.textContent = `⭕ 一致 (OK) : ${c1}`;
+      resEl.textContent = '⭕ 一致 (OK) : ' + c1;
       resEl.className = 'result-box ok';
     } else {
       resEl.textContent = '❌ 不一致 (NG)';
@@ -271,7 +271,22 @@ function manualCheck() {
   }
 }
 
+function resetItem(n) {
+  document.getElementById('file' + n).value = '';
+  document.getElementById('img' + n).style.display = 'none';
+  document.getElementById('crop' + n).style.display = 'none';
+  document.getElementById('status' + n).textContent = '待機中';
+  document.getElementById('code' + n).value = '';
+  document.getElementById('cand' + n).innerHTML = '';
+}
+
 function resetAll() {
-  detectedLists = { 1: [], 2: [] };
-  const nums =;
-  nums.forEach(n => {
+  list1 = [];
+  list2 = [];
+  resetItem(1);
+  resetItem(2);
+  manualCheck();
+}
+</script>
+</body>
+</html>
