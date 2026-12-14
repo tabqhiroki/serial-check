@@ -171,7 +171,7 @@ function preprocessImage(file, num) {
         }
       }
 
-           // バーコードの縦線だけを検出して消去（数字の縦棒は残す）
+                // バーコードの縦線だけを検出（高さ35px以上の連続縦線）
       const vLineMap = new Uint8Array(w * h);
       for (let x = pad; x < pad + drawW; x++) {
         let streak = 0;
@@ -179,7 +179,7 @@ function preprocessImage(file, num) {
           if (data[(y * w + x) * 4] === 0) {
             streak++;
           } else {
-            if (streak >= 25) {
+            if (streak >= 35) {
               for (let k = y - streak; k < y; k++) {
                 vLineMap[k * w + x] = 1;
               }
@@ -189,23 +189,23 @@ function preprocessImage(file, num) {
         }
       }
 
-      // 同じ高さ(y)に縦線が密集している行（バーコード帯）のみ白く消す
+      // 狭い幅(60px)の中に縦線が10本以上密集している場所（バーコード）だけを白く消す
       for (let y = pad; y < pad + drawH; y++) {
-        let vCount = 0;
         for (let x = pad; x < pad + drawW; x++) {
-          if (vLineMap[y * w + x] === 1) vCount++;
-        }
-        if (vCount >= 35) {
-          for (let x = pad; x < pad + drawW; x++) {
-            if (vLineMap[y * w + x] === 1) {
+          if (vLineMap[y * w + x] === 1) {
+            let localBars = 0;
+            const xStart = Math.max(pad, x - 30);
+            const xEnd = Math.min(pad + drawW - 1, x + 30);
+            for (let kx = xStart; kx <= xEnd; kx++) {
+              if (vLineMap[y * w + kx] === 1) localBars++;
+            }
+            if (localBars >= 10) {
               const idx = (y * w + x) * 4;
               data[idx] = data[idx + 1] = data[idx + 2] = 255;
             }
           }
         }
       }
-
-
 
       ctx.putImageData(imageData, 0, 0);
       resolve(canvas.toDataURL('image/png'));
