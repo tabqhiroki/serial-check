@@ -78,8 +78,8 @@ function preprocessImage(file) {
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
 
-      const maxDim = 1400;
-      const scale = Math.min(2.0, maxDim / Math.max(img.width, img.height));
+      const maxDim = 2200;
+      const scale = Math.min(3.0, maxDim / Math.max(img.width, img.height));
       const drawW = Math.round(img.width * scale);
       const drawH = Math.round(img.height * scale);
 
@@ -102,12 +102,14 @@ function preprocessImage(file) {
         const g = data[i + 1];
         const b = data[i + 2];
 
-        if (r > g * 1.35 && r > b * 1.35 && r > 80) {
+        // 赤色ペンのフチや薄い赤まで広く白(255)に飛ばす
+        if (r > g * 1.18 && r > b * 1.18 && r > 60) {
           grayBuf[p] = 255;
         } else {
-          grayBuf[p] = Math.round(r * 0.1 + g * 0.5 + b * 0.4);
+          grayBuf[p] = Math.round(r * 0.05 + g * 0.55 + b * 0.4);
         }
       }
+
 
       const integral = new Uint32Array((w + 1) * (h + 1));
       for (let y = 0; y < h; y++) {
@@ -201,10 +203,23 @@ async function processImage(input, num) {
     const { data: { text } } = await worker.recognize(processedDataUrl);
     await worker.terminate();
 
-    const matches = text.match(/\b\d{7}\b/g) || text.match(/\d{7}/g) || [];
-    let exactSeven = [...new Set(matches)];
+    // 連続する数字の塊をすべて取得
+    const rawChunks = text.match(/\d+/g) || [];
+    let extracted = [];
+
+    rawChunks.forEach(chunk => {
+      if (chunk.length === 7) {
+        extracted.push(chunk);
+      } else if (chunk.length === 8 || chunk.length === 9) {
+        // 先頭に赤ペン跡が数字(1や4など)としてくっついた場合、末尾の7桁を救済
+        extracted.push(chunk.slice(-7));
+      }
+    });
+
+    let exactSeven = [...new Set(extracted)];
     if (num === 1) list1 = exactSeven;
     if (num === 2) list2 = exactSeven;
+
 
     if (exactSeven.length > 0) {
       codeEl.value = exactSeven[0];
