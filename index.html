@@ -18,28 +18,30 @@
   h1 { font-size: 1.2rem; text-align: center; margin-bottom: 8px; }
   .guide { font-size: 0.85rem; color: #555; text-align: center; margin-bottom: 14px; background: #e0f2fe; padding: 8px; border-radius: 8px; }
   .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
-  .btn { display: block; width: 100%; padding: 14px; background: #0066cc; color: #fff; text-align: center; border-radius: 8px; font-weight: bold; cursor: pointer; box-sizing: border-box; font-size: 1rem; }
+  .btn { display: block; width: 100%; padding: 14px; background: #0066cc; color: #fff; text-align: center; border-radius: 8px; font-weight: bold; cursor: pointer; box-sizing: border-box; font-size: 1rem; border: none; }
+  .btn-next { background: #0284c7; margin-top: 10px; }
   input[type="file"] { display: none; }
   .preview-wrap { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
   .preview { max-width: 48%; max-height: 150px; object-fit: contain; border-radius: 6px; display: none; border: 1px solid #ddd; }
   .num-input { width: 100%; font-size: 1.8rem; font-weight: bold; text-align: center; letter-spacing: 0.2em; padding: 10px; margin-top: 10px; border: 2px solid #ccc; border-radius: 8px; box-sizing: border-box; }
   .candidates { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
   .cand-btn { background: #e2e8f0; border: 1px solid #94a3b8; border-radius: 6px; padding: 6px 12px; font-size: 1.1rem; font-weight: bold; cursor: pointer; }
+  .cand-btn.checked { background: #dcfce7; border-color: #86efac; color: #166534; }
   .cand-btn.matched { background: #22c55e; color: #fff; border-color: #16a34a; }
-  .status { font-size: 0.85rem; color: #666; text-align: center; margin-top: 6px; min-height: 1.2em; }
+  .status { font-size: 0.85rem; color: #666; text-align: center; margin-top: 6px; min-height: 1.2em; font-weight: bold; }
   .result-box { text-align: center; padding: 20px; border-radius: 12px; font-size: 1.5rem; font-weight: bold; margin-top: 16px; background: #e2e8f0; color: #475569; }
   .ok { background: #dcfce7; color: #166534; border: 2px solid #22c55e; }
   .ng { background: #fee2e2; color: #991b1b; border: 2px solid #ef4444; }
-  .reset-btn { width: 100%; padding: 12px; margin-top: 16px; background: #64748b; color: #fff; border: none; border-radius: 8px; font-size: 1rem; }
+  .reset-btn { width: 100%; padding: 12px; margin-top: 16px; background: #64748b; color: #fff; border: none; border-radius: 8px; font-size: 1rem; font-weight: bold; }
 </style>
 </head>
 <body>
 
 <h1>7桁数字 照合チェック</h1>
-<div class="guide">💡 リスト全体または7桁の数字を撮影してください（複数自動照合対応）</div>
+<div class="guide">💡 1枚目でリストを撮影後、2枚目を連続で撮影して照合できます</div>
 
 <div class="card">
-  <label class="btn">📷 1枚目を撮影 / 選択
+  <label class="btn">📷 1枚目（リスト）を撮影 / 選択
     <input type="file" id="file1" accept="image/*" capture="environment" onchange="processImage(this, 1)">
   </label>
   <div class="preview-wrap">
@@ -52,7 +54,7 @@
 </div>
 
 <div class="card">
-  <label class="btn">📷 2枚目を撮影 / 選択
+  <label class="btn">📷 2枚目（ラベル）を撮影 / 選択
     <input type="file" id="file2" accept="image/*" capture="environment" onchange="processImage(this, 2)">
   </label>
   <div class="preview-wrap">
@@ -65,15 +67,17 @@
 </div>
 
 <div id="result" class="result-box">2つの画像を読み取ってください</div>
-<button class="reset-btn" onclick="resetAll()">リセット</button>
+
+<button class="btn btn-next" onclick="nextSecondImage()">🔄 次の2枚目を撮影（1枚目は保持）</button>
+<button class="reset-btn" onclick="resetAll()">すべてリセット（新しいリストへ）</button>
 
 <script>
 let list1 = [];
 let list2 = [];
+let checkedSet = new Set();
 
 function preprocessImage(file, num) {
   return new Promise((resolve) => {
-
     const img = new Image();
     img.onload = () => {
       const canvas = document.createElement('canvas');
@@ -113,7 +117,6 @@ function preprocessImage(file, num) {
           integral[(y + 1) * (w + 1) + (x + 1)] = integral[y * (w + 1) + (x + 1)] + rowSum;
         }
       }
-      // 1枚目は小さなリスト文字用(20)、2枚目は大きな棚ラベル文字用(55)に切り替え
       const radius = (num === 2) ? 55 : 20;
       const diffThreshold = (num === 2) ? 35 : 28;
 
@@ -187,12 +190,17 @@ async function processImage(input, num) {
   statusEl.textContent = '読み取り中...';
   codeEl.value = '';
   candEl.innerHTML = '';
-  if (num === 1) list1 = [];
-  if (num === 2) list2 = [];
+  if (num === 1) {
+    list1 = [];
+    checkedSet.clear();
+  }
+  if (num === 2) {
+    list2 = [];
+  }
   autoMatchCheck();
 
   try {
-    const processedDataUrl = await preprocessImage(file);
+    const processedDataUrl = await preprocessImage(file, num);
     cropEl.src = processedDataUrl;
     cropEl.style.display = 'block';
 
@@ -203,9 +211,16 @@ async function processImage(input, num) {
       gzip: false
     });
 
-    await worker.setParameters({
-      tessedit_pageseg_mode: '6',
-    });
+    if (num === 2) {
+      await worker.setParameters({
+        tessedit_char_whitelist: '0123456789',
+        tessedit_pageseg_mode: '11',
+      });
+    } else {
+      await worker.setParameters({
+        tessedit_pageseg_mode: '6',
+      });
+    }
 
     const { data: { text } } = await worker.recognize(processedDataUrl);
     await worker.terminate();
@@ -229,13 +244,14 @@ async function processImage(input, num) {
 
     if (exactSeven.length > 0) {
       codeEl.value = exactSeven[0];
-      statusEl.textContent = exactSeven.length + '件の7桁を検出';
+      updateStatus(num);
 
       exactSeven.forEach(val => {
         const btn = document.createElement('button');
         btn.className = 'cand-btn';
         btn.textContent = val;
         btn.dataset.val = val;
+        btn.dataset.num = num;
         btn.onclick = () => {
           codeEl.value = val;
           manualCheck();
@@ -252,6 +268,29 @@ async function processImage(input, num) {
   autoMatchCheck();
 }
 
+function updateStatus(num) {
+  const statusEl = document.getElementById('status' + num);
+  if (num === 1 && list1.length > 0) {
+    statusEl.textContent = list1.length + '件検出（✅ ' + checkedSet.size + ' / ' + list1.length + '件 照合済）';
+  } else if (num === 2 && list2.length > 0) {
+    statusEl.textContent = list2.length + '件の7桁を検出';
+  }
+}
+
+function refreshBadges() {
+  document.querySelectorAll('#cand1 .cand-btn').forEach(b => {
+    const val = b.dataset.val;
+    if (checkedSet.has(val)) {
+      b.classList.add('checked');
+      b.textContent = '✅' + val;
+    } else {
+      b.classList.remove('checked');
+      b.textContent = val;
+    }
+  });
+  updateStatus(1);
+}
+
 function autoMatchCheck() {
   const code1El = document.getElementById('code1');
   const code2El = document.getElementById('code2');
@@ -264,6 +303,9 @@ function autoMatchCheck() {
     const matchedVal = common[0];
     code1El.value = matchedVal;
     code2El.value = matchedVal;
+    checkedSet.add(matchedVal);
+
+    refreshBadges();
 
     document.querySelectorAll('.cand-btn[data-val="' + matchedVal + '"]').forEach(b => {
       b.classList.add('matched');
@@ -282,6 +324,10 @@ function manualCheck() {
     if (c1 === c2) {
       resEl.textContent = '⭕ 一致 (OK) : ' + c1;
       resEl.className = 'result-box ok';
+      if (list1.includes(c1)) {
+        checkedSet.add(c1);
+        refreshBadges();
+      }
     } else {
       resEl.textContent = '❌ 不一致 (NG)';
       resEl.className = 'result-box ng';
@@ -301,9 +347,19 @@ function resetItem(n) {
   document.getElementById('cand' + n).innerHTML = '';
 }
 
+function nextSecondImage() {
+  list2 = [];
+  resetItem(2);
+  document.querySelectorAll('.cand-btn').forEach(b => b.classList.remove('matched'));
+  document.getElementById('result').textContent = '次の2枚目を撮影してください';
+  document.getElementById('result').className = 'result-box';
+  document.getElementById('file2').click();
+}
+
 function resetAll() {
   list1 = [];
   list2 = [];
+  checkedSet.clear();
   resetItem(1);
   resetItem(2);
   manualCheck();
