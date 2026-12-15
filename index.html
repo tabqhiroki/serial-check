@@ -243,38 +243,67 @@ async function processImage(input, num) {
     cropEl.src = processedDataUrl;
     cropEl.style.display = 'block';
 
-    const worker = await Tesseract.createWorker('eng', 1, {
+        const worker = await Tesseract.createWorker('eng', 1, {
       workerPath: './worker.min.js',
       langPath: '.',
       corePath: './tesseract-core.wasm.js',
       gzip: false
     });
 
+    // スペースや反射で数字が分断されても7桁として結合する関数
+    const extractCodes = (rawText) => {
+      const found = [];
+      const lines = rawText.split('\n');
+      for (const line of lines) {
+        const direct = line.match(/\d+/g) || [];
+        direct.forEach(chunk => {
+          if (chunk.length === 7) found.push(chunk);
+          else if (num === 1 && (chunk.length === 8 || chunk.length === 9)) {
+            found.push(chunk.slice(-7));
+          }
+        });
+
+        const spaced = line.match(/(?:\d\s*){7}/g) || [];
+        spaced.forEach(s => {
+          const cleaned = s.replace(/\s+/g, '');
+          if (cleaned.length === 7) found.push(cleaned);
+        });
+      }
+      return [...new Set(found)];
+    };
+
+    let exactSeven = [];
+    let allRawChunks = [];
+
     if (num === 2) {
       await worker.setParameters({
         tessedit_char_whitelist: '0123456789',
         tessedit_pageseg_mode: '11',
       });
+      let res = await worker.recognize(processedDataUrl);
+      exactSeven = extractCodes(res.data.text);
+      allRawChunks = res.data.text.match(/\d+/g) || [];
+
+      if (exactSeven.length === 0) {
+        await worker.setParameters({
+          tessedit_char_whitelist: '0123456789',
+          tessedit_pageseg_mode: '6',
+        });
+        res = await worker.recognize(processedDataUrl);
+        exactSeven = extractCodes(res.data.text);
+        allRawChunks = allRawChunks.concat(res.data.text.match(/\d+/g) || []);
+      }
     } else {
       await worker.setParameters({
         tessedit_pageseg_mode: '6',
       });
+      const res = await worker.recognize(processedDataUrl);
+      exactSeven = extractCodes(res.data.text);
+      allRawChunks = res.data.text.match(/\d+/g) || [];
     }
 
-    const { data: { text } } = await worker.recognize(processedDataUrl);
     await worker.terminate();
 
-    const rawChunks = text.match(/\d+/g) || [];
-    let extracted = [];
-
-    rawChunks.forEach(chunk => {
-      if (chunk.length === 7) {
-        extracted.push(chunk);
-      } else if (num === 1 && (chunk.length === 8 || chunk.length === 9)) {
-        // 1枚目（伝票）のみ、先頭に赤ペン跡がくっついた8〜9桁から末尾7桁を救済
-        extracted.push(chunk.slice(-7));
-      }
-    });
 
     let exactSeven = [...new Set(extracted)];
     if (num === 1) list1 = exactSeven;
@@ -297,7 +326,7 @@ async function processImage(input, num) {
         candEl.appendChild(btn);
       });
     } else {
-      const rawDigits = rawChunks.join(', ');
+      const rawDigits = allRawChunks.join(', ');
       statusEl.textContent = '7桁なし (検出: ' + (rawDigits || 'なし') + ')';
     }
   } catch (e) {
